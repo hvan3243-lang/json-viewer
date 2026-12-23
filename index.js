@@ -64,14 +64,21 @@ function parseRequest(text) {
 /* ---------- giải nén + parse + format JSON trong Web Worker (không làm đơ trang) ---------- */
 const WORKER_SRC = `onmessage = async e => {
   try {
-    const u8 = new Uint8Array(e.data);
+    const u8 = new Uint8Array(e.data.buf);
     const gz = u8[0] === 0x1f && u8[1] === 0x8b;
     const text = gz
       ? await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
       : new TextDecoder().decode(u8);
     const data = JSON.parse(text);
     const file = (data && data.data && data.data.fileDuLieu) || (data && data.fileDuLieu) || '';
-    const items = Array.isArray(data) ? data : (data && Array.isArray(data.data) ? data.data : []);
+    const items = [];
+    const walk = (v, d) => {
+      if (!v || typeof v !== 'object' || d > 6) return;
+      if (Array.isArray(v)) { for (const x of v) walk(x, d + 1); return; }
+      if (typeof v.fileDuLieu === 'string' && v.fileDuLieu) { items.push(v); return; }
+      for (const k in v) walk(v[k], d + 1);
+    };
+    if (e.data.scan) walk(data, 0);
     const files = items.filter(x => x && typeof x.fileDuLieu === 'string' && x.fileDuLieu).map((x, i) => {
       const f = x.file || {};
       const base = String(f.doc || f.pdf || '').split('/').pop().replace(/\\.[^.]+$/, '');
@@ -81,14 +88,14 @@ const WORKER_SRC = `onmessage = async e => {
   } catch (err) { postMessage({ error: err.message }); }
 };`;
 
-function decode(buffer) {
+function decode(buffer, scan) {
   const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
   return new Promise((resolve, reject) => {
     const w = new Worker(url);
     const done = () => { w.terminate(); URL.revokeObjectURL(url); };
     w.onmessage = e => { done(); e.data.error ? reject(Error('Không đọc được JSON: ' + e.data.error)) : resolve(e.data); };
     w.onerror = e => { done(); reject(Error(e.message || 'Không giải mã được dữ liệu')); };
-    w.postMessage(buffer, [buffer]);
+    w.postMessage({ buf: buffer, scan: !!scan }, [buffer]);
   });
 }
 
@@ -623,7 +630,7 @@ function mount(root) {
     try {
       S.name = (new URL(q.url).pathname.split('/').pop() || 'data').replace(/\.(gz|json)$/i, '');
       setStatus('busy', 'Đang gọi API...');
-      const first = await decode(await httpGet(q.url, q.token));
+      const first = await decode(await httpGet(q.url, q.token), true);
       S.texts = {}; S.dlName = ''; el.tabs.innerHTML = '';
       const forms = first.files.length ? first.files : first.file ? [{ file: first.file, label: '' }] : [];
       if (forms.length) {
