@@ -82,7 +82,7 @@ const WORKER_SRC = `onmessage = async e => {
     const files = items.filter(x => x && typeof x.fileDuLieu === 'string' && x.fileDuLieu).map((x, i) => {
       const f = x.file || {};
       const base = String(f.doc || f.pdf || '').split('/').pop().replace(/\\.[^.]+$/, '');
-      return { file: x.fileDuLieu, label: x.ten || x.tenBaoCao || x.tenMau || x.tenPhieu || base || ('Phiếu ' + (x.id != null ? x.id : i + 1)) };
+      return { file: x.fileDuLieu, pdf: f.pdf || '', doc: f.doc || '', label: x.ten || x.tenBaoCao || x.tenMau || x.tenPhieu || base || ('Phiếu ' + (x.id != null ? x.id : i + 1)) };
     });
     postMessage({ text: JSON.stringify(data, null, 2), file: typeof file === 'string' ? file : '', files });
   } catch (err) { postMessage({ error: err.message }); }
@@ -283,6 +283,14 @@ html,body{margin:0;background:#0d1216}
 .hh .it small{display:block;margin-bottom:2px;color:var(--muted);font:11.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hh .it code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12.5px var(--mono)}
 .hh .note{color:var(--muted);font-size:12.5px;padding:2px 2px 6px}
+.hh .pdfm{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:3vh 3vw;background:rgba(0,0,0,.6)}
+.hh .pdfbox{display:flex;flex-direction:column;width:min(1100px,100%);height:100%;overflow:hidden;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.hh .pdfbar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.hh .pdfbar b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hh .pdfbody{position:relative;flex:1;min-height:0;background:var(--raised)}
+.hh .pdfbody iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.hh .pdfmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);background:var(--raised)}
+.hh .pdfmsg.err{color:var(--err)}
 .hh .toast{position:fixed;left:50%;bottom:22px;z-index:20;transform:translateX(-50%);padding:8px 14px;color:var(--text);background:var(--raised);border:1px solid var(--line2);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px}
 
 @media (max-width:1000px){
@@ -308,6 +316,7 @@ const I = {
   check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>',
 };
 
@@ -364,6 +373,7 @@ function mount(root) {
       <section class="view" id="view">
         <div class="vbar">
           <div class="tabs" id="tabs" role="tablist"></div>
+          <button class="btn" id="viewBtn" title="Xem phiếu in (PDF) như trên phần mềm" hidden>${I.eye}Xem phiếu</button>
           <select class="sel" id="pick" aria-label="Chọn phiếu" hidden></select>
           <span class="chip" id="m1" hidden></span><span class="chip" id="m2" hidden></span>
           <span class="sp"></span>
@@ -392,11 +402,19 @@ function mount(root) {
         <div class="list" id="list"><div class="note">Tìm không phân biệt hoa thường và dấu. Nhiều từ: dòng phải chứa tất cả các từ.</div></div>
       </aside>
     </div>
+    <div class="pdfm" id="pdfm" role="dialog" aria-modal="true" aria-label="Xem phiếu" hidden>
+      <div class="pdfbox">
+        <div class="pdfbar"><b id="pdfT">Phiếu</b><span class="sp"></span>
+          <button class="btn sm" id="pdfTab">Mở tab mới</button><button class="btn sm" id="pdfDl">${I.download}Tải PDF</button>
+          <button class="btn ico sm" id="pdfX" title="Đóng (Esc)" aria-label="Đóng">${I.x}</button></div>
+        <div class="pdfbody"><iframe id="pdfF" title="Phiếu"></iframe><div class="pdfmsg" id="pdfMsg"></div></div>
+      </div>
+    </div>
     <div class="toast" id="toast" hidden></div>
   </div>`;
   const $ = id => root.querySelector('#' + id);
   const el = {};
-  for (const id of ['app', 'theme', 'srcFull', 'req', 'go', 'paste', 'status', 'alert', 'alertT', 'alertD', 'alertH', 'srcSum', 'chips', 'reload', 'edit', 'local', 'file', 'pick', 'view', 'tabs', 'm1', 'm2', 'fm', 'fp', 'fsv', 'dl', 'crumb', 'vp', 'space', 'layer', 'stk', 'stkIn', 'empty', 'q', 'clr', 'cnt', 'prev', 'next', 'list', 'toast']) el[id] = $(id);
+  for (const id of ['app', 'theme', 'srcFull', 'req', 'go', 'paste', 'status', 'alert', 'alertT', 'alertD', 'alertH', 'srcSum', 'chips', 'reload', 'edit', 'local', 'file', 'pick', 'viewBtn', 'pdfm', 'pdfT', 'pdfTab', 'pdfDl', 'pdfX', 'pdfF', 'pdfMsg', 'view', 'tabs', 'm1', 'm2', 'fm', 'fp', 'fsv', 'dl', 'crumb', 'vp', 'space', 'layer', 'stk', 'stkIn', 'empty', 'q', 'clr', 'cnt', 'prev', 'next', 'list', 'toast']) el[id] = $(id);
 
   const S = { texts: {}, tab: 'data', lines: [], tree: null, nl: null, matches: [], matchSet: new Set(), cur: -1, selected: -1, fs: 13, rh: 21, cw: 8, name: 'data', renderKey: '', pathText: '', width: 400 };
 
@@ -560,7 +578,7 @@ function mount(root) {
     if (el.q.value.trim()) runSearch(); else { S.matches = []; S.matchSet = new Set(); S.cur = -1; renderList(); render(true); }
   }
   function showTab(tab) {
-    S.tab = tab; setText(S.texts[tab] || '');
+    S.tab = tab; updateViewBtn(); setText(S.texts[tab] || '');
     el.tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   }
 
@@ -604,13 +622,45 @@ function mount(root) {
     showTab('data');
   }
 
+  /* --- xem phiếu in (PDF) của phiếu đang chọn --- */
+  const curForm = () => (S.forms && S.forms[S.formIdx]) || null;
+  function updateViewBtn() { const f = curForm(); el.viewBtn.hidden = !(f && (f.pdf || f.doc)); }
+  function closePdf() { el.pdfm.hidden = true; el.pdfF.src = 'about:blank'; }
+  function pdfMsg(text, err) { el.pdfMsg.textContent = text || ''; el.pdfMsg.hidden = !text; el.pdfMsg.classList.toggle('err', !!err); }
+  const fetchFormFile = path => httpGet(S.ctx.origin + FILES_PATH + path.replace(/^\/+/, ''), S.ctx.q.token);
+  async function viewForm() {
+    const f = curForm(); if (!f) return;
+    const idx = S.formIdx, title = f.label || S.name;
+    if (!f.pdf) {                       // không có PDF: tải bản Word
+      try {
+        toast('Đang tải file Word...');
+        const url = URL.createObjectURL(new Blob([await fetchFormFile(f.doc)]));
+        const a = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, '_') + '.docx' });
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) { toast('Không tải được file: ' + e.message.split('\n')[0]); }
+      return;
+    }
+    el.pdfT.textContent = title; el.pdfm.hidden = false;
+    let url = S.pdfCache[idx];
+    if (!url) {
+      pdfMsg('Đang tải phiếu...'); el.pdfF.src = 'about:blank';
+      try {
+        const buf = await fetchFormFile(f.pdf);
+        if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== '%PDF') throw Error('File trả về không phải PDF.');
+        url = S.pdfCache[idx] = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+      } catch (e) { return pdfMsg('Không tải được phiếu: ' + e.message, true); }
+    }
+    if (S.formIdx !== idx || el.pdfm.hidden) return;
+    pdfMsg(''); el.pdfF.src = url; S.pdfUrl = url; S.pdfName = title;
+  }
+
   /* --- mở file .gz / .json có sẵn trong máy --- */
   async function loadLocal(file) {
     if (!file) return;
     setCollapsed(false); setStatus('busy', `Đang đọc ${file.name}...`);
     try {
       const r = await decode(await file.arrayBuffer());
-      S.texts = { data: r.text }; S.forms = []; S.name = file.name.replace(/\.(gz|json)$/i, ''); S.dlName = '';
+      S.texts = { data: r.text }; S.forms = []; updateViewBtn(); S.name = file.name.replace(/\.(gz|json)$/i, ''); S.dlName = '';
       el.pick.hidden = true;
       el.tabs.innerHTML = '<button role="tab" data-t="data">Dữ liệu</button>';
       showTab('data');
@@ -631,7 +681,8 @@ function mount(root) {
       S.name = (new URL(q.url).pathname.split('/').pop() || 'data').replace(/\.(gz|json)$/i, '');
       setStatus('busy', 'Đang gọi API...');
       const first = await decode(await httpGet(q.url, q.token), true);
-      S.texts = {}; S.dlName = ''; el.tabs.innerHTML = '';
+      Object.values(S.pdfCache || {}).forEach(u => URL.revokeObjectURL(u));
+      S.texts = {}; S.dlName = ''; S.forms = []; S.pdfCache = {}; el.tabs.innerHTML = '';
       const forms = first.files.length ? first.files : first.file ? [{ file: first.file, label: '' }] : [];
       if (forms.length) {
         S.texts.meta = first.text; S.forms = forms; S.cache = {}; S.ctx = { q, origin };
@@ -697,11 +748,21 @@ function mount(root) {
   });
   el.clr.addEventListener('click', () => { el.q.value = ''; runSearch(); el.q.focus(); });
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !el.pdfm.hidden) { closePdf(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && S.lines.length) { e.preventDefault(); el.q.focus(); el.q.select(); }
   });
   el.next.addEventListener('click', () => goMatch(S.cur + 1));
   el.prev.addEventListener('click', () => goMatch(S.cur - 1));
   el.list.addEventListener('click', e => { const b = e.target.closest('.it'); if (b) goMatch(+b.dataset.k); });
+  el.viewBtn.addEventListener('click', viewForm);
+  el.pdfX.addEventListener('click', closePdf);
+  el.pdfm.addEventListener('click', e => { if (e.target === el.pdfm) closePdf(); });
+  el.pdfTab.addEventListener('click', () => { if (S.pdfUrl) window.open(S.pdfUrl, '_blank'); });
+  el.pdfDl.addEventListener('click', () => {
+    if (!S.pdfUrl) return;
+    const a = Object.assign(document.createElement('a'), { href: S.pdfUrl, download: (S.pdfName || 'phieu').replace(/[\\/:*?"<>|]+/g, '_') + '.pdf' });
+    document.body.appendChild(a); a.click(); a.remove();
+  });
   el.tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); });
   el.fm.addEventListener('click', () => { S.fs = Math.max(9, S.fs - 1); applyFont(); });
   el.fp.addEventListener('click', () => { S.fs = Math.min(24, S.fs + 1); applyFont(); });
