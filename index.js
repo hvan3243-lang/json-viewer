@@ -236,7 +236,7 @@ html,body{margin:0;background:#0d1216}
 .hh .view{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
 .hh .vbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
 .hh .tabs{display:flex;gap:2px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:9px}
-.hh .tabs:empty{display:none}
+.hh .tabs:not(:has(button:not([hidden]))){display:none}
 .hh .sel{height:32px;max-width:280px;padding:0 28px 0 10px;color:var(--text);background:var(--raised);border:1px solid var(--line2);border-radius:8px;font:600 13px ${UI};cursor:pointer}
 .hh .tabs button{height:26px;padding:0 11px;color:var(--muted);background:none;border:0;border-radius:7px;font:600 12.5px ${UI};cursor:pointer}
 .hh .tabs button:hover{color:var(--text)}.hh .tabs button.on{color:var(--text);background:var(--raised);box-shadow:inset 0 0 0 1px var(--line2)}
@@ -283,10 +283,9 @@ html,body{margin:0;background:#0d1216}
 .hh .it small{display:block;margin-bottom:2px;color:var(--muted);font:11.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hh .it code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12.5px var(--mono)}
 .hh .note{color:var(--muted);font-size:12.5px;padding:2px 2px 6px}
-.hh .pdfm{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:3vh 3vw;background:rgba(0,0,0,.6)}
-.hh .pdfbox{display:flex;flex-direction:column;width:min(1100px,100%);height:100%;overflow:hidden;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .hh .pdfbar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .hh .pdfbar b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hh .pdfpane{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--panel)}
 .hh .pdfbody{position:relative;flex:1;min-height:0;background:var(--raised)}
 .hh .pdfbody iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .hh .pdfmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);background:var(--raised)}
@@ -372,8 +371,7 @@ function mount(root) {
     <div class="main">
       <section class="view" id="view">
         <div class="vbar">
-          <div class="tabs" id="tabs" role="tablist"></div>
-          <button class="btn" id="viewBtn" title="Xem phiếu in (PDF) như trên phần mềm" hidden>${I.eye}Xem phiếu</button>
+          <div class="tabs" role="tablist"><span id="tabs" style="display:contents"></span><button role="tab" id="viewBtn" data-t="view" title="Xem phiếu in (PDF) như trên phần mềm" hidden>Xem phiếu</button></div>
           <select class="sel" id="pick" aria-label="Chọn phiếu" hidden></select>
           <span class="chip" id="m1" hidden></span><span class="chip" id="m2" hidden></span>
           <span class="sp"></span>
@@ -386,6 +384,11 @@ function mount(root) {
         <div class="wrap">
           <div class="vp" id="vp" tabindex="0" aria-label="Nội dung JSON"><div class="space" id="space"><div class="layer" id="layer"></div></div></div>
           <div class="stk" id="stk"><div id="stkIn"></div></div>
+          <div class="pdfpane" id="pdfpane" hidden>
+            <div class="pdfbar"><b id="pdfT">Phiếu</b><span class="sp"></span>
+              <button class="btn sm" id="pdfTab">Mở tab mới</button><button class="btn sm" id="pdfDl">${I.download}Tải PDF</button></div>
+            <div class="pdfbody"><iframe id="pdfF" title="Phiếu"></iframe><div class="pdfmsg" id="pdfMsg"></div></div>
+          </div>
           <div class="empty" id="empty"><div>
             <h2>Chưa có dữ liệu</h2>
             <ol><li>Mở trang HIS, nhấn <b>F12</b> rồi chọn tab <b>Network</b>.</li><li>Chuột phải vào request báo cáo, chọn <b>Copy › Copy as cURL (bash)</b>.</li><li>Dán vào ô nguồn dữ liệu ở trên và bấm <b>Lấy dữ liệu</b>.</li></ol>
@@ -402,19 +405,11 @@ function mount(root) {
         <div class="list" id="list"><div class="note">Tìm không phân biệt hoa thường và dấu. Nhiều từ: dòng phải chứa tất cả các từ.</div></div>
       </aside>
     </div>
-    <div class="pdfm" id="pdfm" role="dialog" aria-modal="true" aria-label="Xem phiếu" hidden>
-      <div class="pdfbox">
-        <div class="pdfbar"><b id="pdfT">Phiếu</b><span class="sp"></span>
-          <button class="btn sm" id="pdfTab">Mở tab mới</button><button class="btn sm" id="pdfDl">${I.download}Tải PDF</button>
-          <button class="btn ico sm" id="pdfX" title="Đóng (Esc)" aria-label="Đóng">${I.x}</button></div>
-        <div class="pdfbody"><iframe id="pdfF" title="Phiếu"></iframe><div class="pdfmsg" id="pdfMsg"></div></div>
-      </div>
-    </div>
     <div class="toast" id="toast" hidden></div>
   </div>`;
   const $ = id => root.querySelector('#' + id);
   const el = {};
-  for (const id of ['app', 'theme', 'srcFull', 'req', 'go', 'paste', 'status', 'alert', 'alertT', 'alertD', 'alertH', 'srcSum', 'chips', 'reload', 'edit', 'local', 'file', 'pick', 'viewBtn', 'pdfm', 'pdfT', 'pdfTab', 'pdfDl', 'pdfX', 'pdfF', 'pdfMsg', 'view', 'tabs', 'm1', 'm2', 'fm', 'fp', 'fsv', 'dl', 'crumb', 'vp', 'space', 'layer', 'stk', 'stkIn', 'empty', 'q', 'clr', 'cnt', 'prev', 'next', 'list', 'toast']) el[id] = $(id);
+  for (const id of ['app', 'theme', 'srcFull', 'req', 'go', 'paste', 'status', 'alert', 'alertT', 'alertD', 'alertH', 'srcSum', 'chips', 'reload', 'edit', 'local', 'file', 'pick', 'viewBtn', 'pdfpane', 'pdfT', 'pdfTab', 'pdfDl', 'pdfF', 'pdfMsg', 'view', 'tabs', 'm1', 'm2', 'fm', 'fp', 'fsv', 'dl', 'crumb', 'vp', 'space', 'layer', 'stk', 'stkIn', 'empty', 'q', 'clr', 'cnt', 'prev', 'next', 'list', 'toast']) el[id] = $(id);
 
   const S = { texts: {}, tab: 'data', lines: [], tree: null, nl: null, matches: [], matchSet: new Set(), cur: -1, selected: -1, fs: 13, rh: 21, cw: 8, name: 'data', renderKey: '', pathText: '', width: 400 };
 
@@ -578,8 +573,12 @@ function mount(root) {
     if (el.q.value.trim()) runSearch(); else { S.matches = []; S.matchSet = new Set(); S.cur = -1; renderList(); render(true); }
   }
   function showTab(tab) {
-    S.tab = tab; updateViewBtn(); setText(S.texts[tab] || '');
-    el.tabs.querySelectorAll('button').forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    S.tab = tab; updateViewBtn();
+    const isView = tab === 'view';
+    el.pdfpane.hidden = !isView; el.crumb.hidden = isView;
+    if (isView) { el.m1.hidden = el.m2.hidden = true; el.dl.disabled = true; loadPdf(); }
+    else setText(S.texts[tab] || '');
+    [...el.tabs.querySelectorAll('button'), el.viewBtn].forEach(b => { const on = b.dataset.t === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   }
 
   /* --- trạng thái / lỗi / thu gọn nguồn --- */
@@ -619,28 +618,20 @@ function mount(root) {
     S.texts.data = text; S.formIdx = idx; el.pick.value = String(idx);
     S.dlName = S.forms.length > 1 || f.label ? (f.label || '').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) : '';
     el.tabs.innerHTML = '<button role="tab" data-t="data">Dữ liệu</button><button role="tab" data-t="meta">Thông tin phiếu</button>';
-    showTab('data');
+    showTab(S.tab === 'view' && f.pdf ? 'view' : 'data');
   }
 
   /* --- xem phiếu in (PDF) của phiếu đang chọn --- */
   const curForm = () => (S.forms && S.forms[S.formIdx]) || null;
   function updateViewBtn() { const f = curForm(); el.viewBtn.hidden = !(f && (f.pdf || f.doc)); }
-  function closePdf() { el.pdfm.hidden = true; el.pdfF.src = 'about:blank'; }
   function pdfMsg(text, err) { el.pdfMsg.textContent = text || ''; el.pdfMsg.hidden = !text; el.pdfMsg.classList.toggle('err', !!err); }
   const fetchFormFile = path => httpGet(S.ctx.origin + FILES_PATH + path.replace(/^\/+/, ''), S.ctx.q.token);
-  async function viewForm() {
+  /* hiện PDF của phiếu đang chọn ngay trong khung xem (tab "Xem phiếu") */
+  async function loadPdf() {
     const f = curForm(); if (!f) return;
-    const idx = S.formIdx, title = f.label || S.name;
-    if (!f.pdf) {                       // không có PDF: tải bản Word
-      try {
-        toast('Đang tải file Word...');
-        const url = URL.createObjectURL(new Blob([await fetchFormFile(f.doc)]));
-        const a = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, '_') + '.docx' });
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (e) { toast('Không tải được file: ' + e.message.split('\n')[0]); }
-      return;
-    }
-    el.pdfT.textContent = title; el.pdfm.hidden = false;
+    if (!f.pdf) return pdfMsg('Phiếu này không có file PDF.', true);
+    const idx = S.formIdx;
+    el.pdfT.textContent = f.label || S.name;
     let url = S.pdfCache[idx];
     if (!url) {
       pdfMsg('Đang tải phiếu...'); el.pdfF.src = 'about:blank';
@@ -648,10 +639,20 @@ function mount(root) {
         const buf = await fetchFormFile(f.pdf);
         if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== '%PDF') throw Error('File trả về không phải PDF.');
         url = S.pdfCache[idx] = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
-      } catch (e) { return pdfMsg('Không tải được phiếu: ' + e.message, true); }
+      } catch (e) { if (S.tab === 'view' && S.formIdx === idx) pdfMsg('Không tải được phiếu: ' + e.message, true); return; }
     }
-    if (S.formIdx !== idx || el.pdfm.hidden) return;
-    pdfMsg(''); el.pdfF.src = url; S.pdfUrl = url; S.pdfName = title;
+    if (S.tab !== 'view' || S.formIdx !== idx) return;
+    pdfMsg(''); S.pdfUrl = url; S.pdfName = f.label || S.name; el.pdfF.src = url + '#view=FitH';
+  }
+  async function viewForm() {
+    const f = curForm(); if (!f) return;
+    if (f.pdf) return showTab('view');
+    try {                               // không có PDF: tải bản Word
+      toast('Đang tải file Word...');
+      const url = URL.createObjectURL(new Blob([await fetchFormFile(f.doc)]));
+      const a = Object.assign(document.createElement('a'), { href: url, download: (f.label || S.name).replace(/[\\/:*?"<>|]+/g, '_') + '.docx' });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toast('Không tải được file: ' + e.message.split('\n')[0]); }
   }
 
   /* --- mở file .gz / .json có sẵn trong máy --- */
@@ -748,15 +749,12 @@ function mount(root) {
   });
   el.clr.addEventListener('click', () => { el.q.value = ''; runSearch(); el.q.focus(); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !el.pdfm.hidden) { closePdf(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && S.lines.length) { e.preventDefault(); el.q.focus(); el.q.select(); }
   });
   el.next.addEventListener('click', () => goMatch(S.cur + 1));
   el.prev.addEventListener('click', () => goMatch(S.cur - 1));
   el.list.addEventListener('click', e => { const b = e.target.closest('.it'); if (b) goMatch(+b.dataset.k); });
   el.viewBtn.addEventListener('click', viewForm);
-  el.pdfX.addEventListener('click', closePdf);
-  el.pdfm.addEventListener('click', e => { if (e.target === el.pdfm) closePdf(); });
   el.pdfTab.addEventListener('click', () => { if (S.pdfUrl) window.open(S.pdfUrl, '_blank'); });
   el.pdfDl.addEventListener('click', () => {
     if (!S.pdfUrl) return;
